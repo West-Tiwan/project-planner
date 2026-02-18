@@ -1,6 +1,8 @@
 import os
 import json
 import getpass
+import re
+from datetime import datetime
 from typing import Annotated
 from dotenv import load_dotenv
 from typing_extensions import TypedDict
@@ -172,9 +174,9 @@ Make it actionable and detailed."""
 def write_to_file(state: State):
     """Loop 4: Write to file"""
     final_content = state["messages"][-1].content
-    topic = state.get("user_topic", "").replace(" ", "_")
-    
-    filename = f"project_research_{topic}_{len(os.listdir('.'))}.md"
+    topic = state.get("user_topic", "")
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = build_safe_filename(topic, timestamp)
     
     # Create comprehensive markdown file
     full_content = f"""# Project Research: {state.get('user_topic', 'Unknown Topic')}
@@ -197,8 +199,15 @@ Selected project focus: {', '.join(state.get('selected_ideas', ['None']))}
         full_content += f"\n### Research Batch {i}\n{result}\n"
     
     # Write to file
-    with open(filename, 'w', encoding='utf-8') as f:
-        f.write(full_content)
+    try:
+        with open(filename, 'w', encoding='utf-8') as f:
+            f.write(full_content)
+    except OSError:
+        # Fallback filename for any platform/path constraints.
+        fallback_filename = f"project_research_{timestamp}.md"
+        with open(fallback_filename, 'w', encoding='utf-8') as f:
+            f.write(full_content)
+        filename = fallback_filename
     
     print(f"\nResearch saved to: {filename}")
     print(f"File contains {len(full_content)} characters of detailed research")
@@ -221,6 +230,21 @@ def format_search_results(results):
         formatted += f"   Content: {result.get('content', 'No content')[:400]}...\n\n"
     
     return formatted
+
+
+def build_safe_filename(topic: str, timestamp: str) -> str:
+    """Build a cross-platform safe filename from a topic."""
+    cleaned = re.sub(r"\s+", "_", topic.strip())
+    cleaned = re.sub(r"[^A-Za-z0-9_-]", "", cleaned)
+    cleaned = re.sub(r"_+", "_", cleaned).strip("_")
+
+    if not cleaned:
+        cleaned = "topic"
+
+    # Keep room for prefix, timestamp and extension to avoid long-path issues.
+    cleaned = cleaned[:60]
+
+    return f"project_research_{cleaned}_{timestamp}.md"
 
 graph_builder.add_node("initial_search", initial_topic_search)
 graph_builder.add_node("ideas_search", fresh_ideas_search)
